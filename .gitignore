@@ -1,0 +1,10 @@
+# secrets: real keys live only in .env (never commit it, or any copy of it such as .env.txt)
+.env
+.env.*
+!.env.example
+# runtime data
+inbox/processed/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/

@@ -1,0 +1,8 @@
+.env
+.env.*
+.git
+inbox
+sample_data
+tests
+**/__pycache__
+README.md

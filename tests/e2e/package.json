@@ -1,0 +1,7 @@
+{
+  "name": "stockpulse-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Real-browser tests (headless Chromium). Run: npm install && BASE_URL=http://localhost:8080 node e2e.mjs",
+  "dependencies": { "@sparticuz/chromium": "^138.0.0", "puppeteer-core": "^24.0.0" }
+}

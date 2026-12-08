@@ -1,0 +1,138 @@
+# StockPulse — start everything with:  docker compose up --build
+x-env: &env
+  env_file: .env
+  environment:
+    POSTGRES_HOST: postgres
+    RABBITMQ_HOST: rabbitmq          # user and password come from .env (URL-encoded safely by the code)
+    REDIS_URL: redis://redis:6379/0
+    PUSHGATEWAY_URL: pushgateway:9091
+    CORS_ORIGINS: http://localhost:${FRONTEND_PORT:-8080},http://127.0.0.1:${FRONTEND_PORT:-8080}
+
+x-logging: &logging              # keep container logs from filling the disk
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-stockpulse}
+      POSTGRES_USER: ${POSTGRES_USER:-stockpulse}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stockpulse}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # -h 127.0.0.1 (TCP) so the check only passes after init.sql has run, not during the temporary init server
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-stockpulse} -d ${POSTGRES_DB:-stockpulse}"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+    <<: *logging
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    hostname: rabbitmq               # fixed node name, so the queue data below survives container re-creation
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      # makes sure the Prometheus plugin (queue depth, DLQ count on :15692) is on, whatever the image default is
+      - ./monitoring/rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+    ports: ["127.0.0.1:15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]   # passes only once the AMQP port really accepts connections
+      interval: 10s
+      retries: 12
+    restart: unless-stopped
+    <<: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    <<: *logging
+
+  # Cron-triggered ingestor: each tick is a short-lived `python ingest.py` that fetches, stages, publishes,
+  # pushes its metrics to the Pushgateway and exits. It never cleans data.
+  ingestor:
+    build: { context: ., dockerfile: ingestor/Dockerfile }
+    <<: [*env, *logging]
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      pushgateway: { condition: service_started }
+    volumes:
+      - staging:/data/staging
+      - ingestor_state:/data/state
+      - ./inbox:/data/inbox
+    restart: unless-stopped
+
+  # Four identical workers share one queue; change the number with  docker compose up --scale worker=3
+  worker:
+    build: { context: ., dockerfile: worker/Dockerfile }
+    <<: [*env, *logging]
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      redis: { condition: service_started }
+    volumes:
+      - staging:/data/staging
+    deploy: { replicas: 4 }
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  api:
+    build: { context: ., dockerfile: api/Dockerfile }
+    <<: [*env, *logging]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health', timeout=3)"]
+      interval: 10s
+      retries: 10
+    restart: unless-stopped
+
+  frontend:
+    build: { context: ., dockerfile: frontend/Dockerfile }
+    ports: ["${FRONTEND_PORT:-8080}:80"]
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+    <<: *logging
+
+  pushgateway:
+    image: prom/pushgateway:v1.9.0
+    restart: unless-stopped
+    <<: *logging
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    volumes: ["./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+    depends_on: [pushgateway, rabbitmq]
+    restart: unless-stopped
+    <<: *logging
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [prometheus]
+    restart: unless-stopped
+    <<: *logging
+
+volumes:
+  pgdata:
+  rabbitmq_data:
+  staging:
+  ingestor_state:

@@ -1,0 +1,128 @@
+# Alert rules loaded automatically at start-up (proposal: "dashboards and alert rules load from provisioning files").
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: stockpulse-pipeline
+    folder: StockPulse
+    interval: 1m
+    rules:
+      - uid: sp-workers-down
+        title: Fewer than 3 workers running
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prom
+            model: { refId: A, instant: true, expr: 'count(up{job="worker"} == 1) or vector(0)' }
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, datasource: { type: __expr__, uid: __expr__ } }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              datasource: { type: __expr__, uid: __expr__ }
+              conditions: [{ evaluator: { type: lt, params: [3] } }]
+        noDataState: Alerting
+        execErrState: Error
+        for: 1m
+        annotations: { summary: "Fewer than 3 of the 4 transformation workers are up; throughput and fault tolerance are reduced." }
+        labels: { severity: critical }
+      - uid: sp-dead-letter
+        title: Batches in the dead-letter queue
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prom
+            model: { refId: A, instant: true, expr: 'sum(rabbitmq_detailed_queue_messages_ready{queue="stockpulse.batches.dlq"}) or vector(0)' }
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, datasource: { type: __expr__, uid: __expr__ } }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              datasource: { type: __expr__, uid: __expr__ }
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations: { summary: "At least one batch failed three times and was dead-lettered; inspect processing_batches.failure_details." }
+        labels: { severity: warning }
+      - uid: sp-ingestion-stale
+        title: No ingestion for over 15 minutes
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prom
+            model: { refId: A, instant: true, expr: 'time() - max(ingestor_last_run_timestamp)' }
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, datasource: { type: __expr__, uid: __expr__ } }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              datasource: { type: __expr__, uid: __expr__ }
+              conditions: [{ evaluator: { type: gt, params: [900] } }]
+        noDataState: Alerting
+        execErrState: Error
+        for: 2m
+        annotations: { summary: "The cron ingestor has not reported to the Pushgateway for more than 15 minutes." }
+        labels: { severity: warning }
+      - uid: sp-api-key-rejected
+        title: A data provider rejected its API key
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prom
+            model: { refId: A, instant: true, expr: 'min(ingestor_provider_auth_ok) or vector(1)' }
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, datasource: { type: __expr__, uid: __expr__ } }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              datasource: { type: __expr__, uid: __expr__ }
+              conditions: [{ evaluator: { type: lt, params: [1] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations: { summary: "Finnhub or Massive answered 401/403: check the API key in .env, your plan, and docker compose logs ingestor." }
+        labels: { severity: critical }
+      - uid: sp-queue-backlog
+        title: Queue backlog building up
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prom
+            model: { refId: A, instant: true, expr: 'sum(rabbitmq_detailed_queue_messages_ready{queue="stockpulse.batches"}) or vector(0)' }
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, datasource: { type: __expr__, uid: __expr__ } }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              datasource: { type: __expr__, uid: __expr__ }
+              conditions: [{ evaluator: { type: gt, params: [20] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations: { summary: "More than 20 batches have been waiting in RabbitMQ for 5 minutes: workers are down or too slow. Scale with: docker compose up -d --scale worker=4" }
+        labels: { severity: warning }

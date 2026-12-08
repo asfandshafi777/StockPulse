@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock Pulse — Real-time stock market monitoring and analytics</title>
+<meta name="description" content="Stock Pulse tracks listed companies with stored market data, charts, rankings, news and an event-driven pipeline. Open the dashboard, explore markets and learn how stock markets work.">
+<meta name="theme-color" content="#2f5fe0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f5fe0'/%3E%3Cpath d='M7 21l6-6 4 4 8-9' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=2.1">
+<script src="boot.js?v=2.1"></script>
+<script src="app.js?v=2.1" defer></script>
+</head>
+<body>
+<div id="progress" aria-hidden="true"></div>
+<a class="skip" href="#view">Skip to content</a>
+<header class="nav" id="top-nav">
+  <button id="menu-btn" class="icon-btn" aria-label="Menu" aria-expanded="false" aria-controls="main-nav"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a href="#/home" class="brand" aria-label="Stock Pulse home">
+    <span class="brand-logo"><svg viewBox="0 0 24 24"><path d="M4 16l5-5 4 4 7-8M15 7h5v5"/></svg></span>
+    <span>Stock <b>Pulse</b></span>
+  </a>
+  <nav id="main-nav" class="links" aria-label="Main">
+    <a href="#/home" data-route="home">Home</a>
+    <a href="#/dashboard" data-route="dashboard">Dashboard</a>
+    <div class="dd" data-dd>
+      <a href="#/markets" data-route="markets heatmap" class="dd-toggle" aria-haspopup="true" aria-expanded="false">Markets<svg class="caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></a>
+      <div class="dd-menu" role="menu">
+        <a href="#/markets" role="menuitem"><b>All stocks</b><small>Rankings, filters and sorting</small></a>
+        <a href="#/markets/gainers" role="menuitem"><b>Top gainers</b><small>Biggest 1-day risers</small></a>
+        <a href="#/markets/losers" role="menuitem"><b>Top losers</b><small>Biggest 1-day fallers</small></a>
+        <a href="#/markets/active" role="menuitem"><b>Most active</b><small>Ranked by trading volume</small></a>
+        <a href="#/heatmap" role="menuitem"><b>Sector heatmap</b><small>Size by market cap, colour by change</small></a>
+      </div>
+    </div>
+    <a href="#/watchlist" data-route="watchlist">Watchlist</a>
+    <div class="dd" data-dd>
+      <a href="#/analytics" data-route="analytics compare" class="dd-toggle" aria-haspopup="true" aria-expanded="false">Analytics<svg class="caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></a>
+      <div class="dd-menu" role="menu">
+        <a href="#/analytics" role="menuitem"><b>Overview</b><small>Sectors, market cap, volume</small></a>
+        <a href="#/compare" role="menuitem"><b>Compare companies</b><small>Side by side, up to four</small></a>
+        <a href="#/analytics/performance" role="menuitem"><b>Historical performance</b><small>1W to 1Y returns</small></a>
+        <a href="#/analytics/pipeline" role="menuitem"><b>Pipeline health</b><small>Ingestion and processing status</small></a>
+      </div>
+    </div>
+    <a href="#/news" data-route="news">News</a>
+    <div class="dd" data-dd>
+      <a href="#/learn" data-route="learn" class="dd-toggle" aria-haspopup="true" aria-expanded="false">Learn<svg class="caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></a>
+      <div class="dd-menu" role="menu">
+        <a href="#/learn" role="menuitem"><b>Investing basics</b><small>How markets and exchanges work</small></a>
+        <a href="#/learn/glossary" role="menuitem"><b>Glossary</b><small>Market terms in plain language</small></a>
+        <a href="#/learn/faq" role="menuitem"><b>Platform FAQ</b><small>What the data is and is not</small></a>
+      </div>
+    </div>
+    <a href="#/about" data-route="about">About</a>
+    <div class="nav-auth-mobile"><a href="#/login" data-route="login">Sign in</a><a href="#/register" data-route="register">Create account</a></div>
+  </nav>
+  <div class="search">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    <input id="search" type="text" placeholder="Search ticker  ( / )" autocomplete="off" aria-label="Search ticker">
+    <div id="suggest" class="suggest hidden"></div>
+  </div>
+  <span class="live-pill"><i id="ws-dot" class="dot off"></i><span id="ws-text">connecting</span></span>
+  <button id="refresh-btn" class="icon-btn bordered" aria-label="Refresh data"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button>
+  <button id="theme-quick" class="icon-btn bordered" aria-label="Toggle dark mode"><svg class="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+  <div class="pop-wrap">
+    <button id="bell-btn" class="icon-btn bordered" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4"/></svg><span id="bell-count" class="badge hidden">0</span></button>
+    <div id="bell-pop" class="popover hidden"><h4>Notifications</h4><div id="bell-list"></div></div>
+  </div>
+  <a href="#/login" class="btn ghost nav-cta" data-route="login"><svg class="inl" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Sign in</a>
+  <div class="pop-wrap">
+    <button id="user-btn" class="icon-btn user" aria-label="Account menu"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></button>
+    <div id="user-pop" class="popover small hidden">
+      <a href="#/login" class="menu-item">Sign in <span class="lock-tag">locked</span></a>
+      <a href="#/register" class="menu-item">Create account <span class="lock-tag">locked</span></a>
+      <hr>
+      <button id="theme-btn" class="menu-item">Toggle dark mode</button>
+      <button id="clear-wl" class="menu-item">Clear watchlist</button>
+    </div>
+  </div>
+</header>
+
+<div class="ticker">
+  <div class="ticker-label"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><b>MARKETS</b><span id="ticker-meta">stored data</span></div>
+  <div class="ticker-track"><div id="ticker-inner" class="ticker-inner"></div></div>
+</div>
+
+<div id="banner" class="banner hidden"></div>
+<main id="view" tabindex="-1"></main>
+<button id="fab" type="button" aria-label="Back to top"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+<div id="modal" class="modal hidden"></div>
+
+<footer class="site-footer">
+  <div class="foot-wrap">
+    <div class="foot-brand">
+      <a href="#/home" class="brand"><span class="brand-logo"><svg viewBox="0 0 24 24"><path d="M4 16l5-5 4 4 7-8M15 7h5v5"/></svg></span><span>Stock <b>Pulse</b></span></a>
+      <p>An event-driven stock market monitoring and analytics platform. Ingest, clean, store and visualise listed-company data, with every figure showing its source and age.</p>
+      <div class="foot-social" id="foot-social"></div>
+    </div>
+    <nav class="foot-col" aria-label="Platform"><h4>Platform</h4>
+      <a href="#/dashboard">Dashboard</a><a href="#/markets">Markets</a><a href="#/heatmap">Sector heatmap</a><a href="#/watchlist">Watchlist</a><a href="#/compare">Compare companies</a></nav>
+    <nav class="foot-col" aria-label="Insights"><h4>Insights</h4>
+      <a href="#/analytics">Analytics</a><a href="#/analytics/performance">Historical performance</a><a href="#/news">Market news</a><a href="#/analytics/pipeline">Pipeline health</a></nav>
+    <nav class="foot-col" aria-label="Learn"><h4>Learn</h4>
+      <a href="#/learn">Investing basics</a><a href="#/learn/glossary">Glossary</a><a href="#/learn/faq">Platform FAQ</a><a href="#/about">About Stock Pulse</a></nav>
+    <div class="foot-col foot-contact"><h4>Contact</h4><div id="foot-contact"></div>
+      <a href="#/login" class="lock-link"><svg class="inl" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Accounts: locked for now</a></div>
+  </div>
+  <div class="foot-legal">
+    <p><b>Not investment advice.</b> Stock Pulse is an educational analytics project. Prices are polled quotes and end-of-day bars, not a tick-by-tick exchange feed, and may be delayed. Market data and news are provided by Finnhub and Massive under their free plans.</p>
+    <div class="foot-bottom"><span>© 2026 Stock Pulse · Programming for AI, UET Lahore</span><span class="foot-links"><a href="#/learn/faq">Data notes</a><a href="#/about">About</a><button id="to-top" class="linklike" type="button">Back to top ↑</button></span></div>
+  </div>
+</footer>
+</body>
+</html>
